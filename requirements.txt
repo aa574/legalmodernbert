@@ -1,0 +1,16 @@
+torch>=2.3
+transformers>=4.48   # first release with ModernBERT; tested on 5.x
+accelerate>=0.26
+scikit-learn>=1.3
+numpy
+pyyaml
+captum>=0.7
+shap>=0.45
+fastapi>=0.110
+uvicorn[standard]
+pdfplumber>=0.11
+matplotlib
+datasets            # only for scripts/from_a2aj.py
+pytest              # tests
+# Optional, big speed-up on Ampere+ GPUs (then set attn_implementation: flash_attention_2):
+# flash-attn>=2.6

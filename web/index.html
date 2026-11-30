@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Judgment prediction · ModernBERT</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --panel: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc;
+    --pos: 22, 128, 84; --neg: 190, 52, 52; --accent: #23395d;
+    font-family: "Inter", system-ui, -apple-system, Segoe UI, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  header { padding: 22px 32px 10px; }
+  header h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.15fr); gap: 20px; padding: 12px 32px 40px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  textarea { width: 100%; min-height: 420px; resize: vertical; border: 1px solid var(--line); border-radius: 8px;
+             padding: 12px; font: 14px/1.55 ui-serif, Georgia, serif; color: var(--ink); background: #fcfcfb; }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  button { border: 0; border-radius: 7px; padding: 9px 16px; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .primary { background: var(--accent); color: #fff; }
+  .ghost { background: transparent; border: 1px solid var(--line); color: var(--ink); }
+  button:disabled { opacity: .5; cursor: progress; }
+  label.chk { font-size: 13px; color: var(--muted); display: flex; gap: 5px; align-items: center; }
+  .status { font-size: 13px; color: var(--muted); margin-left: auto; }
+  .verdict { font-size: 28px; font-weight: 700; margin: 2px 0 12px; }
+  .bar { display: grid; grid-template-columns: 80px 1fr 52px; gap: 10px; align-items: center; font-size: 13px; margin: 6px 0; }
+  .track { height: 8px; background: #efeee9; border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); }
+  .narr { font-size: 14px; line-height: 1.6; background: #f4f6fa; border-radius: 8px; padding: 12px 14px; margin-top: 14px; }
+  .section { margin-top: 22px; }
+  .heat { font: 14px/1.9 ui-serif, Georgia, serif; max-height: 360px; overflow: auto; padding: 4px 2px; }
+  .heat span { border-radius: 3px; padding: 1px 1px; }
+  .gap { color: var(--muted); font-style: italic; font-family: system-ui; font-size: 12px; }
+  .sent { display: grid; grid-template-columns: 1fr 140px; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid #f0efea; font-size: 13px; }
+  .sbar { position: relative; height: 10px; background: #f3f2ee; border-radius: 3px; }
+  .sbar .mid { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: #c9c7c0; }
+  .sbar .v { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .legend { font-size: 12px; color: var(--muted); display: flex; gap: 14px; margin-bottom: 8px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 40px 0; text-align: center; }
+  .warn { font-size: 12px; color: var(--muted); margin-top: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .err { color: rgb(var(--neg)); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Explainable judgment prediction</h1>
+  <p>ModernBERT classifier · Integrated Gradients (words) · SHAP (sentences). For research use; not legal advice.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Case text</h2>
+    <textarea id="text" placeholder="Paste facts, evidence, witness statements and arguments. Leave out the court's reasoning and disposition: the model was trained without them."></textarea>
+    <div class="row">
+      <button class="primary" id="explainBtn">Predict &amp; explain</button>
+      <button class="ghost" id="predictBtn">Predict only</button>
+      <label class="chk"><input type="checkbox" id="ig" checked> IG</label>
+      <label class="chk"><input type="checkbox" id="shap" checked> SHAP</label>
+      <span class="status" id="status"></span>
+    </div>
+  </section>
+
+  <section class="panel" id="out">
+    <h2>Result</h2>
+    <div class="empty" id="empty">Run a prediction to see the result and explanation.</div>
+    <div id="result" hidden>
+      <div class="verdict" id="verdict"></div>
+      <div id="probs"></div>
+      <div class="narr" id="narr" hidden></div>
+      <div class="section" id="igSec" hidden>
+        <h2>Word attributions · Integrated Gradients</h2>
+        <div class="legend"><span><span class="sw" style="background:rgba(var(--pos),.55)"></span>supports prediction</span>
+          <span><span class="sw" style="background:rgba(var(--neg),.55)"></span>against prediction</span></div>
+        <div class="heat" id="heat"></div>
+      </div>
+      <div class="section" id="shapSec" hidden>
+        <h2>Sentence contributions · SHAP</h2>
+        <div id="sents"></div>
+      </div>
+      <p class="warn">Highlights show what the model relied on statistically. They are not the court's reasons and do not show the model reasoned correctly.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+async function run(mode) {
+  const text = $("text").value.trim();
+  if (text.length < 20) { $("status").textContent = "Enter at least a few sentences."; return; }
+  const body = { text };
+  if (mode === "explain") { body.ig = $("ig").checked; body.shap = $("shap").checked; }
+  for (const b of [$("explainBtn"), $("predictBtn")]) b.disabled = true;
+  $("status").textContent = mode === "explain" ? "Explaining… (SHAP can take a while on long texts)" : "Predicting…";
+  try {
+    const r = await fetch("/" + mode, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+    render(data, mode);
+    $("status").textContent = `${data.latency_ms} ms`;
+  } catch (e) {
+    $("status").textContent = "";
+    $("empty").hidden = false; $("result").hidden = true;
+    $("empty").replaceChildren(el("span", { className: "err", textContent: "Error: " + e.message }));
+  } finally {
+    for (const b of [$("explainBtn"), $("predictBtn")]) b.disabled = false;
+  }
+}
+
+function render(d, mode) {
+  $("empty").hidden = true; $("result").hidden = false;
+  $("verdict").textContent = d.label;
+  $("probs").replaceChildren(...Object.entries(d.probs).sort((a, b) => b[1] - a[1]).map(([k, v]) =>
+    el("div", { className: "bar" }, el("span", { textContent: k }),
+      el("div", { className: "track" }, el("div", { className: "fill", style: `width:${(v * 100).toFixed(1)}%` })),
+      el("span", { textContent: (v * 100).toFixed(1) + "%" }))));
+
+  const isExp = mode === "explain";
+  $("narr").hidden = !isExp || !d.narrative;
+  if (isExp && d.narrative) $("narr").replaceChildren(...mdBold(d.narrative));
+
+  $("igSec").hidden = !(isExp && d.ig_words && d.ig_words.length);
+  if (!$("igSec").hidden) {
+    const max = Math.max(...d.ig_words.map(w => Math.abs(w.score)), 1e-9);
+    const frag = [];
+    d.ig_words.forEach((w) => {
+      if (w.start === null) { frag.push(el("span", { className: "gap", textContent: w.text })); return; }
+      const a = Math.min(Math.abs(w.score) / max, 1) * 0.65;
+      const rgb = w.score >= 0 ? "var(--pos)" : "var(--neg)";
+      frag.push(el("span", { textContent: w.text, title: w.score.toFixed(4), style: `background: rgba(${rgb}, ${a.toFixed(3)})` }), " ");
+    });
+    $("heat").replaceChildren(...frag);
+  }
+
+  $("shapSec").hidden = !(isExp && d.shap_sentences && d.shap_sentences.length);
+  if (!$("shapSec").hidden) {
+    const top = [...d.shap_sentences].sort((a, b) => Math.abs(b.score) - Math.abs(a.score)).slice(0, 10);
+    const max = Math.max(...top.map(s => Math.abs(s.score)), 1e-9);
+    $("sents").replaceChildren(...top.map(s => {
+      const pct = Math.abs(s.score) / max * 50;
+      const pos = s.score >= 0;
+      return el("div", { className: "sent" }, el("span", { textContent: s.text, title: s.score.toFixed(4) }),
+        el("div", { className: "sbar" }, el("div", { className: "mid" }),
+          el("div", { className: "v", style: `${pos ? "left:50%" : "right:50%"};width:${pct}%;background:rgba(${pos ? "var(--pos)" : "var(--neg)"},.75)` })));
+    }));
+  }
+}
+
+function mdBold(s) {   // render **bold** safely without innerHTML
+  return s.split(/(\*\*[^*]+\*\*)/).map(p => p.startsWith("**") ? el("strong", { textContent: p.slice(2, -2) }) : document.createTextNode(p));
+}
+
+$("explainBtn").onclick = () => run("explain");
+$("predictBtn").onclick = () => run("predict");
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# Legal judgment prediction with ModernBERT — configuration
+# ---------------------------------------------------------------------------
+
+model:
+  # answerdotai/ModernBERT-base (149M) or answerdotai/ModernBERT-large (395M).
+  # Both are cased and support up to 8192 tokens natively.
+  name: answerdotai/ModernBERT-base
+  max_length: 4096          # raise to 8192 if your GPU memory allows
+  head_tokens: 1024         # when a doc is longer than max_length, keep the first N tokens...
+                            # ...and fill the rest from the end of the document
+  attn_implementation: sdpa # set to flash_attention_2 if flash-attn is installed (much faster)
+
+labels:
+  # The three classes from the paper. "Positive" is defined from the perspective
+  # of the appellant / accused / claimant (the paper describes Positive as
+  # "strong defences, valid alibis, insufficient evidence").
+  names: [Negative, Neutral, Positive]
+  # Map raw outcome strings found in your data (lower-cased, stripped) to a class.
+  # Anything not listed is dropped with a warning, never guessed.
+  map:
+    acquitted: Positive
+    not guilty: Positive
+    appeal allowed: Positive
+    allowed: Positive
+    granted: Positive
+    application granted: Positive
+    charges stayed: Positive
+    partly allowed: Neutral
+    allowed in part: Neutral
+    remitted: Neutral
+    new trial ordered: Neutral
+    remanded: Neutral
+    convicted: Negative
+    guilty: Negative
+    appeal dismissed: Negative
+    dismissed: Negative
+    application dismissed: Negative
+    denied: Negative
+    # "motion granted" / "motion dismissed" (interlocutory rulings) are left
+    # unmapped on purpose: they aren't decisions on the merits, so they're dropped.
+
+data:
+  path: data/cases.jsonl    # JSONL or CSV, see README for the schema
+  # Sections concatenated (in this order) into the model input.
+  # "reasoning", "precedents" and "disposition" are deliberately NOT here: they state or imply the
+  # verdict, and including them is the most common cause of inflated accuracy in
+  # judgment-prediction papers.
+  input_sections: [facts, evidence, witness_statements, plaintiff_arguments, defendant_arguments]
+  scrub_outcome_phrases: true
+  # Drop rows the importers flagged split_ok=false: no headings separated the court's
+  # analysis from the facts, so the "facts" field contains the reasoning. Rows without
+  # the field (e.g. hand-sectioned data) are kept.
+  require_section_split: true
+  test_size: 0.15
+  val_size: 0.15
+  # Group splits by this field (e.g. the court-file number) so that related
+  # decisions never straddle train and test. Leave null to split per row.
+  group_field: null
+  seed: 42
+
+train:
+  output_dir: outputs/modernbert-legal
+  epochs: 4
+  learning_rate: 3.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  batch_size: 4
+  grad_accum: 4
+  bf16: true                # set false on GPUs without bf16 (e.g. T4) or on CPU
+  gradient_checkpointing: true
+  class_weighted_loss: true
+
+explain:
+  ig_steps: 32
+  shap_max_evals: 300       # SHAP is expensive on long docs; increase for smoother maps
+  top_k: 12
