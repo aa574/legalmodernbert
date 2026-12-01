@@ -113,20 +113,75 @@ def clean_text(text: str) -> str:
     return "\n".join(lines).strip()
 
 
-def scrub_outcome(text: str) -> tuple[str, int]:
-    """Remove sentences that state the verdict. Returns (text, n_removed)."""
+# The court's own evaluation, which often appears before any "Analysis" heading
+# (e.g. an "Overview" paragraph: "For the reasons that follow, I find that the
+# Minister's decision was reasonable..."). Sentences that attribute the view to a
+# party or a lower decision-maker, frame an issue, or ask a question are kept: those
+# are legitimate input. Over-removal costs a little signal; under-removal leaks.
+_CONCLUSION_PARA = re.compile(
+    r"\bfor the (?:following )?reasons (?:that follow|which follow|below|set out below|given below)\b|"
+    r"\bfor the following reasons\b", re.IGNORECASE)
+_COURT_VIEW = re.compile("|".join([
+    r"\bI (?:would |also |therefore )?(?:find|conclude|agree|disagree|accept|reject|see no|"
+    r"am (?:not |un)?(?:able|satisfied|persuaded|convinced|of the (?:view|opinion))|"
+    r"do not (?:accept|agree|find)|cannot (?:accept|agree|find)|would not|have not been persuaded)\b",
+    r"\bwe (?:find|conclude|agree|disagree|are (?:not )?(?:satisfied|persuaded|of the view))\b",
+    r"\bin (?:my|our) (?:view|opinion|respectful view)\b",
+    r"\b(?:no|any|a) (?:reviewable|palpable and overriding|palpable or overriding|reversible|extricable) error\b",
+    r"\b(?:did not|didn't) err\b|\berred\b|\berror (?:that|which) (?:requires|warrants|justifies)\b",
+    r"\b(?:must|should|cannot|will) (?:fail|succeed)\b|\b(?:is|are|was) (?:well[- ]founded|without merit|"
+    r"unfounded|devoid of merit)\b|\b(?:has|have) no merit\b",
+    r"\b(?:is|was|were|are) (?:not )?(?:un)?reasonable\b(?!\s+(?:grounds?|doubt|time|period|person|steps|"
+    r"efforts|apprehension|basis|notice|excuse|explanation|expectation|belief|suspicion|probability|"
+    r"possibility|chance|likelihood|prospect))|\breasonably (?:interpreted|applied|concluded)\b",
+    r"\bno (?:basis|reason) (?:to|for) (?:interfere|intervene|intervention|interfering|intervening)\b",
+]), re.IGNORECASE)
+_ATTRIBUTED = re.compile(
+    r"\b(?:submits?|submitted|argues?|argued|contends?|contended|alleges?|alleged|claims?|claimed|"
+    r"asserts?|asserted|maintains?|maintained|position|according to|takes the view|says|said|urges?|"
+    r"complains?|pleads?|responds?|responded|replies|replied|counters?|countered|found|concluded|held|"
+    r"determined|decided|ruled|stated|wrote|reasoned|whether|issues?|question|conceded|concedes|"
+    r"admits?|admitted)\b", re.IGNORECASE)
+
+
+# Header lines that only exist once the case is decided: oral judgment "from the
+# Bench" (mostly dismissals), dissent / concurrence markers, and the delivery date
+# (the hearing-to-judgment gap correlates with outcome). Hearing date and panel stay.
+_POST_DECISION_LINE = re.compile(
+    r"^\s*\(?(?:public |confidential |co-|amended )?(?:(?:oral |reasons for )?(?:judgment|order|reasons)s? "
+    r"(?:delivered|rendered|pronounced|dated)\b|delivered (?:orally )?from the bench\b|"
+    r"(?:dissenting|concurring) reasons\b|(?:reasons for (?:judgment|order)"
+    r"(?: of the court)?|concurred in|dissenting|concurring)(?: by)?\s*:?).*$",
+    re.IGNORECASE | re.MULTILINE)
+
+
+def _is_court_view(sentence: str) -> bool:
+    return bool(_COURT_VIEW.search(sentence) and not _ATTRIBUTED.search(sentence)
+                and not sentence.rstrip().endswith("?"))
+
+
+def scrub_outcome(text: str, court_views: bool = True) -> tuple[str, int]:
+    """Remove sentences that state the verdict and, with ``court_views``, the
+    court's own evaluative findings. Returns (text, n_removed)."""
     # Split per line first so paragraph breaks and section headers survive.
     kept_lines, removed = [], 0
+    if court_views:
+        text, n_meta = _POST_DECISION_LINE.subn("", text)
+        removed += n_meta
     for line in text.split("\n"):
         sents = _SENT_SPLIT.split(line)
-        kept = [s for s in sents if not _OUTCOME_RE.search(s)]
+        if court_views and _CONCLUSION_PARA.search(line):   # "For the reasons that follow, ..." paragraph
+            removed += len(sents)
+            continue
+        kept = [s for s in sents if not (_OUTCOME_RE.search(s) or (court_views and _is_court_view(s)))]
         removed += len(sents) - len(kept)
         if kept or not line.strip():
             kept_lines.append(" ".join(kept))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept_lines)).strip(), removed
 
 
-def assemble_input(record: Mapping, sections: Iterable[str], scrub: bool = True) -> str:
+def assemble_input(record: Mapping, sections: Iterable[str], scrub: bool = True,
+                   court_views: bool = True) -> str:
     """Concatenate the chosen sections with light headers into one model input.
 
     If the record has none of the named sections but has a free-text ``text``
@@ -141,7 +196,7 @@ def assemble_input(record: Mapping, sections: Iterable[str], scrub: bool = True)
         parts.append(clean_text(str(record["text"])))
     text = "\n\n".join(parts)
     if scrub:
-        text, n = scrub_outcome(text)
+        text, n = scrub_outcome(text, court_views)
         if n:
             log.debug("scrubbed %d outcome sentence(s) from %s", n, record.get("id", "?"))
     return text

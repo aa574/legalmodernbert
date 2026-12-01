@@ -49,6 +49,10 @@ data:
   # judgment-prediction papers.
   input_sections: [facts, evidence, witness_statements, plaintiff_arguments, defendant_arguments]
   scrub_outcome_phrases: true
+  # Also remove the court's own findings that sit outside the reasoning section, e.g. an
+  # "Overview" saying "For the reasons that follow, I find the decision was reasonable".
+  # Parties' submissions and quoted lower-court findings are kept.
+  scrub_court_views: true
   # Drop rows the importers flagged split_ok=false: no headings separated the court's
   # analysis from the facts, so the "facts" field contains the reasoning. Rows without
   # the field (e.g. hand-sectioned data) are kept.

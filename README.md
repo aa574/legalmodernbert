@@ -76,6 +76,22 @@ appeal is dismissed"), then take the court's last verdict. When that verdict is 
 decision is labelled `motion …` and dropped as interlocutory. The same verdict patterns drive the
 scrubber, so any sentence the labeller can read a verdict from is removed from the model input.
 
+**What else is scrubbed** (`data.scrub_court_views`, on by default). Decisions often state the
+court's view before any "Analysis" heading, for example an Overview saying "For the reasons that
+follow, I find the Minister's decision was reasonable". The scrubber removes:
+
+* any paragraph that opens with "For the reasons that follow"
+* the court's own findings ("I find / I am not persuaded / in my view / no reviewable error /
+  the Board erred / was reasonable")
+* post-decision header lines: "delivered from the Bench", dissent and concurrence markers, the
+  delivery date
+
+It keeps the parties' submissions ("X submits the judge erred"), findings it attributes to a lower
+decision-maker ("the officer concluded…"), issue statements, questions and concessions. On ~2,500
+FCA and FC decisions, the removed sentences predict the outcome on their own (TF-IDF macro-F1 0.58,
+where chance is 0.5), so they are leakage. They are only ~1.4% of the text, and removing them does
+not change the TF-IDF baseline (0.618 before, 0.619 after).
+
 **Choosing what "Positive" means.** The paper never defines it. This config defines it from the
 appellant's, accused's or applicant's side (acquitted / appeal allowed / application granted),
 which matches the paper's description of Positive cases as ones with "valid alibis" and

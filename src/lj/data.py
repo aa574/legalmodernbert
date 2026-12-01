@@ -40,7 +40,8 @@ def build_examples(cfg: dict) -> list[dict]:
         if label is None:
             unmapped[str(rec.get("label", rec.get("outcome")))] += 1
             continue
-        text = assemble_input(rec, dcfg["input_sections"], dcfg.get("scrub_outcome_phrases", True))
+        text = assemble_input(rec, dcfg["input_sections"], dcfg.get("scrub_outcome_phrases", True),
+                              dcfg.get("scrub_court_views", True))
         if len(text) < 50:
             continue
         group = rec.get(dcfg["group_field"]) if dcfg.get("group_field") else None

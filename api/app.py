@@ -40,7 +40,8 @@ def predictor() -> Predictor:
 def prepare(text: str) -> str:
     """Build the model input exactly as training does: section header, cleaning,
     and verdict-sentence scrubbing. Pasted text is treated as the facts section."""
-    return assemble_input({"facts": text}, ["facts"], CONFIG["data"].get("scrub_outcome_phrases", True))
+    return assemble_input({"facts": text}, ["facts"], CONFIG["data"].get("scrub_outcome_phrases", True),
+                          CONFIG["data"].get("scrub_court_views", True))
 
 
 class CaseIn(BaseModel):

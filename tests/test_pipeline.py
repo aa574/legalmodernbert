@@ -131,3 +131,30 @@ def test_scrub_catches_what_the_labeller_reads():
     # paragraph breaks and section headers survive scrubbing
     text, _ = scrub_outcome("Facts:\nThe car was stopped.\n\nEvidence:\nI would allow the appeal. A knife was found.")
     assert text == "Facts:\nThe car was stopped.\n\nEvidence:\nA knife was found."
+
+
+def test_scrub_court_views_keeps_arguments():
+    text = ("Rebel News submits that the Federal Court erred in refusing its affidavit evidence.\n"
+            "For the reasons that follow, I find that the Minister followed a fair process. Accordingly, "
+            "I would dismiss the appeal.\n"
+            "The officer concluded that there were reasonable grounds to believe the claim. "
+            "In my view, the officer made no reviewable error. The Board erred in law. "
+            "Did the Minister commit a reviewable error? Counsel conceded that the Board erred.")
+    out, n = scrub_outcome(text)
+    assert "submits that the Federal Court erred" in out          # party's argument kept
+    assert "fair process" not in out and "dismiss" not in out      # overview conclusion paragraph gone
+    assert "reasonable grounds" in out                              # lower decision-maker's finding kept
+    assert "In my view" not in out and "The Board erred in law" not in out
+    assert "Did the Minister" in out and "conceded" in out          # questions / concessions kept
+    assert scrub_outcome(text, court_views=False)[0].count("In my view") == 1
+
+
+def test_post_decision_header_lines_removed():
+    hdr = ("CORAM: LOCKE J.A.\nBIRINGER J.A.\nHeard at Toronto, Ontario, on September 10, 2026.\n"
+           "Judgment delivered from the Bench at Ottawa, Ontario, on September 10, 2026.\n"
+           "PUBLIC REASONS FOR JUDGMENT BY:\nBIRINGER J.A.\nPUBLIC DISSENTING REASONS BY:\nLOCKE J.A.\n"
+           "(Delivered Orally from the Bench and Subsequently Edited)\n"
+           "The Crown appeals a decision of the Tax Court.")
+    out, _ = scrub_outcome(hdr)
+    assert "Heard at Toronto" in out and "CORAM" in out and "The Crown appeals" in out
+    assert "Bench" not in out and "DISSENTING" not in out and "REASONS FOR JUDGMENT" not in out
