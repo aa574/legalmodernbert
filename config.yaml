@@ -9,6 +9,7 @@ model:
   max_length: 4096          # raise to 8192 if your GPU memory allows
   head_tokens: 1024         # when a doc is longer than max_length, keep the first N tokens...
                             # ...and fill the rest from the end of the document
+  classifier_pooling: null  # null = model default ("cls"); "mean" for embedding checkpoints
   attn_implementation: sdpa # set to flash_attention_2 if flash-attn is installed (much faster)
 
 labels:

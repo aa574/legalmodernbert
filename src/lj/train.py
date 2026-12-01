@@ -130,6 +130,9 @@ def main(argv=None):
         model_name, num_labels=len(names),
         id2label=dict(enumerate(names)), label2id={n: i for i, n in enumerate(names)},
         attn_implementation=mcfg.get("attn_implementation", "sdpa"),
+        # "cls" (ModernBERT default) or "mean". Use "mean" for sentence-embedding
+        # checkpoints such as nomic-ai/modernbert-embed-base, which were trained with it.
+        **({"classifier_pooling": mcfg["classifier_pooling"]} if mcfg.get("classifier_pooling") else {}),
     )
     max_len = min(mcfg["max_length"], model.config.max_position_embeddings)
     ds = {k: EncodedDataset(v, tok, max_len, mcfg["head_tokens"]) for k, v in
