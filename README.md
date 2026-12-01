@@ -20,6 +20,15 @@ web/index.html         single-page UI (probabilities, narrative, IG heatmap, SHA
 tests/                 offline smoke tests with a tiny random ModernBERT
 ```
 
+## Run on Google Colab
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/aa574/legalmodernbert/blob/main/notebooks/colab.ipynb)
+
+Open the notebook, pick **Runtime → Change runtime type → T4 GPU**, and run the cells top to
+bottom. It streams the data from Hugging Face (nothing to upload), sizes the config to the GPU you
+got, trains, shows metrics against the baselines, explains a test case, can open the web UI, and
+saves the model to Google Drive. A free T4 takes roughly 30–60 minutes for ~3,000 decisions.
+
 ## Quick start
 
 ```bash
@@ -103,9 +112,9 @@ its numbers as unverified. Don't expect to reproduce them, especially with the l
 
 | Setup | Suggested config |
 |---|---|
-| 24 GB GPU (RTX 4090 / A10) | base, `max_length: 4096`, `batch_size: 4`, `grad_accum: 4`, bf16, grad checkpointing |
+| 24 GB GPU (RTX 4090 / A10) | base, `max_length: 4096`, `batch_size: 4`, `grad_accum: 4`, grad checkpointing (bf16 is picked automatically) |
 | 40–80 GB (A100/H100) | base or large, `max_length: 8192`, install `flash-attn` and set `attn_implementation: flash_attention_2` |
-| T4 / Colab free | base, `max_length: 2048`, `batch_size: 2`, `grad_accum: 8`, `bf16: false` |
+| T4 / Colab free | base, `max_length: 2048`, `batch_size: 2`, `grad_accum: 8` (fp16 is picked automatically) |
 
 ModernBERT fine-tuning tends to prefer slightly higher learning rates than BERT. Sweep `3e-5`,
 `5e-5` and `8e-5` for base.

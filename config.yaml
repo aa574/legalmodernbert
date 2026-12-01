@@ -67,9 +67,10 @@ train:
   warmup_ratio: 0.1
   batch_size: 4
   grad_accum: 4
-  bf16: true                # set false on GPUs without bf16 (e.g. T4) or on CPU
+  mixed_precision: true     # bf16 on Ampere+ GPUs, fp16 on older ones (e.g. Colab T4); ignored on CPU
   gradient_checkpointing: true
   class_weighted_loss: true
+  early_stopping_patience: 2  # epochs without a validation macro-F1 gain before stopping
 
 explain:
   ig_steps: 32

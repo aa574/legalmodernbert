@@ -141,7 +141,12 @@ def main(argv=None):
         weights = torch.tensor(counts.sum() / (len(names) * np.maximum(counts, 1)), dtype=torch.float)
         log.info("class weights: %s", dict(zip(names, weights.tolist())))
 
-    use_bf16 = bool(tcfg.get("bf16")) and torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    # Mixed precision: bf16 where the GPU supports it (Ampere+); otherwise fp16 on
+    # older GPUs such as Colab's T4, which is ~2x faster than fp32 and halves memory.
+    # Set mixed_precision: false to train in fp32 (e.g. if fp16 gives NaN losses).
+    mixed = bool(tcfg.get("mixed_precision", tcfg.get("bf16", True))) and torch.cuda.is_available()
+    use_bf16 = mixed and torch.cuda.is_bf16_supported()
+    use_fp16 = mixed and not use_bf16
     # transformers 5 folded warmup_ratio into warmup_steps (a float < 1 is a ratio)
     warmup = ({"warmup_ratio": tcfg["warmup_ratio"]}
               if "warmup_ratio" in TrainingArguments.__dataclass_fields__
@@ -157,6 +162,7 @@ def main(argv=None):
         gradient_accumulation_steps=tcfg["grad_accum"],
         gradient_checkpointing=bool(tcfg.get("gradient_checkpointing")),
         bf16=use_bf16,
+        fp16=use_fp16,
         eval_strategy="epoch",
         save_strategy="epoch",
         save_total_limit=2,
@@ -171,7 +177,7 @@ def main(argv=None):
         model=model, args=targs, train_dataset=ds["train"], eval_dataset=ds["val"],
         processing_class=tok, data_collator=DataCollatorWithPadding(tok),
         compute_metrics=compute_metrics, class_weights=weights,
-        callbacks=[EarlyStoppingCallback(early_stopping_patience=2)],
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=tcfg.get("early_stopping_patience", 2))],
     )
     trainer.train()
 
